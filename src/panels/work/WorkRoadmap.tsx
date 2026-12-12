@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { displayCalendarDate } from "../../core/calendar";
 import { locationFormats, workDirections, workRecurrences, type WorkAction, type WorkLocation } from "./model";
 import { ActionForm, LocationForm } from "./RoadmapForms";
 import { archiveWorkAction, createWorkAction, createWorkLocation, editWorkAction, readWorkData } from "./storage";
 import "./roadmap.css";
-
-function displayDate(date: string) {
-  return date.split("-").reverse().join(".");
-}
 
 type ActionDetailsProps = {
   action: WorkAction;
@@ -26,8 +23,8 @@ function ActionDetails({ action, locations, onEdit, onArchive, disabled }: Actio
     <dl>
       <dt>Ожидаемый результат</dt><dd>{action.goal}</dd>
       <dt>Периодичность</dt><dd>{workRecurrences[action.recurrence]}</dd>
-      <dt>Дата начала</dt><dd>{displayDate(action.startDate)}</dd>
-      {action.dueDate && <><dt>Срок</dt><dd>{displayDate(action.dueDate)}</dd></>}
+      <dt>Дата начала</dt><dd>{displayCalendarDate(action.startDate)}</dd>
+      {action.dueDate && <><dt>Срок</dt><dd>{displayCalendarDate(action.dueDate)}</dd></>}
       {action.note && <><dt>Заметка</dt><dd>{action.note}</dd></>}
     </dl>
     <div className="roadmap-buttons">

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { panels, readPanel, readTheme, savePanel, saveTheme, type Panel, type Theme } from "../core/settings/preferences";
 import { SettingsScreen } from "../core/settings/SettingsScreen";
 import { PersonalPanel } from "../panels/personal/PersonalPanel";
+import { CurrentWork } from "../panels/work/CurrentWork";
 import { WorkBackupSettings } from "../panels/work/WorkBackupSettings";
 import { WorkPanel } from "../panels/work/WorkPanel";
 import { WorkRoadmap } from "../panels/work/WorkRoadmap";
@@ -9,7 +10,10 @@ import { HtongradPanel } from "../panels/htongrad/HtongradPanel";
 import { Icon } from "../shared/ui/Icons";
 import { panelOf, resolveRoute, type Route } from "./routing";
 
-const labels: Record<Panel, string> = { personal: "Личное", work: "Работа", htongrad: "Хтонград" };
+const labels: Record<Route, string> = {
+  personal: "Личное", work: "Работа", htongrad: "Хтонград", settings: "Настройки",
+  "work/roadmap": "Дорожная карта", "work/current": "Текущие дела",
+};
 
 export function App() {
   const [route, setRoute] = useState<Route>(() => resolveRoute(window.location.hash, readPanel()));
@@ -38,12 +42,12 @@ export function App() {
     document.documentElement.dataset.theme = theme;
     saveTheme(theme);
   }, [theme]);
-  const title = route === "settings" ? "Настройки" : route === "work/roadmap" ? "Дорожная карта" : labels[currentPanel];
+  const title = labels[route];
   useEffect(() => {
     document.title = title + " · Пульт управления";
     window.scrollTo(0, 0);
   }, [title]);
-  const isSubpage = route === "settings" || route === "work/roadmap";
+  const isSubpage = route !== currentPanel;
   return <div className="app-shell" data-panel={route === "settings" ? undefined : currentPanel}>
     <header className="header">
       <div className="header-main">
@@ -56,6 +60,7 @@ export function App() {
       {route === "personal" && <PersonalPanel />}
       {route === "work" && <WorkPanel />}
       {route === "work/roadmap" && <WorkRoadmap />}
+      {route === "work/current" && <CurrentWork />}
       {route === "htongrad" && <HtongradPanel />}
       {route === "settings" && <SettingsScreen theme={theme} onTheme={setTheme}><WorkBackupSettings /></SettingsScreen>}
     </main>

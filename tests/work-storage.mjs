@@ -202,6 +202,79 @@ try {
   assert.deepEqual(jsonData(await snapshot()), workBackup.data);
   console.log("PASS: work backup, invalid files, concurrent changes and restoration of archived data");
 
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.setFixedTime(new Date("2026-03-29T20:30:00Z")); // Sunday in Moscow.
+  await page.evaluate(async () => {
+    const { readWorkData, replaceWorkData, createWorkAction, createWorkLocation, archiveWorkAction, completeWorkAction } =
+      await import("/src/panels/work/storage.ts");
+    await replaceWorkData({ locations: [], actions: [], completions: [] }, await readWorkData());
+    const location = await createWorkLocation({ title: "Точка проверки", format: "corner" });
+    const base = { goal: "Проверка экрана", direction: "product", startDate: "2026-03-01",
+      scope: "network", locationId: null, dueDate: null };
+    const action = (title, overrides) => createWorkAction({ ...base, title, ...overrides });
+    const daily = await action("Ежедневное дело", { recurrence: "daily" });
+    const weekly = await action("Еженедельное дело", {
+      recurrence: "weekly", direction: "team", scope: "location", locationId: location.id,
+    });
+    const monthly = await action("Ежемесячное дело", { recurrence: "monthly" });
+    await completeWorkAction(daily.id, "day:2026-03-29");
+    await completeWorkAction(weekly.id, "week:2026-03-23");
+    await completeWorkAction(monthly.id, "month:2026-03", "Март закрыт");
+    await action("Срок прошёл", { recurrence: "once", dueDate: "2026-03-28" });
+    await action("Срок сегодня", { recurrence: "once", dueDate: "2026-03-30" });
+    await action("Срок в марте", { recurrence: "once", dueDate: "2026-03-31" });
+    await action("Срок в апреле", { recurrence: "once", dueDate: "2026-04-02" });
+    await action("Срок на следующей неделе", { recurrence: "once", dueDate: "2026-04-06" });
+    await action("Начало завтра", { recurrence: "daily", startDate: "2026-03-31" });
+    await archiveWorkAction(await action("Архивное дело", { recurrence: "once", dueDate: "2026-03-20" }));
+  });
+
+  await page.clock.setFixedTime(new Date("2026-03-29T21:15:00Z")); // Monday in Moscow.
+  await page.getByRole("navigation", { name: "Панели управления" }).getByRole("link", { name: "Работа" }).click();
+  await page.getByRole("link", { name: /Текущие дела/ }).click();
+  await page.getByRole("heading", { name: "Текущие дела", level: 1 }).waitFor();
+  const selectPeriod = name => page.getByRole("button", { name, exact: true }).click();
+  const task = (section, title) => page.getByRole("region", { name: section, exact: true }).getByText(title, { exact: true });
+  const absent = async title => assert.equal(await page.getByText(title, { exact: true }).count(), 0, title);
+  await task("К выполнению", "Ежедневное дело").waitFor();
+  await task("К выполнению", "Срок сегодня").waitFor();
+  await task("Просрочено", "Срок прошёл").waitFor();
+  await absent("Срок в марте");
+  await absent("Еженедельное дело");
+  await absent("Архивное дело");
+
+  await selectPeriod("Неделя");
+  await task("К выполнению", "Еженедельное дело").waitFor();
+  await task("Запланировано", "Срок в марте").waitFor();
+  await task("Запланировано", "Срок в апреле").waitFor();
+  await task("Запланировано", "Начало завтра").waitFor();
+  await absent("Срок на следующей неделе");
+  await absent("Ежемесячное дело");
+  await page.getByLabel("Точка", { exact: true }).selectOption({ label: "Точка проверки" });
+  await task("К выполнению", "Еженедельное дело").waitFor();
+  await absent("Ежедневное дело");
+  await page.getByLabel("Направление", { exact: true }).selectOption("product");
+  await page.getByText("За этот период дел нет.").waitFor();
+  await page.getByLabel("Направление", { exact: true }).selectOption("");
+  await page.getByLabel("Точка", { exact: true }).selectOption("network");
+  await task("К выполнению", "Ежедневное дело").waitFor();
+  await absent("Еженедельное дело");
+  await page.getByLabel("Точка", { exact: true }).selectOption("");
+
+  await selectPeriod("Месяц");
+  await task("Завершено", "Ежемесячное дело").click();
+  await page.getByText("Март закрыт").waitFor();
+  await absent("Срок в апреле");
+  await page.clock.setFixedTime(new Date("2026-03-31T21:15:00Z")); // April 1 in Moscow.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await task("К выполнению", "Ежемесячное дело").waitFor();
+  await task("Просрочено", "Срок в марте").waitFor();
+  await task("Запланировано", "Срок в апреле").waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  await page.getByRole("link", { name: "Назад" }).click();
+  await page.getByRole("heading", { level: 1, name: "Работа" }).waitFor();
+  console.log("PASS: current work navigation, dates and period rollovers, filters and statuses at 320px");
+
   console.log("PASS: work storage v1 migration, browser restart, unique completions, local periods and history across edits");
 } finally {
   await context?.close();

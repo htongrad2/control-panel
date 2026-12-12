@@ -1,8 +1,12 @@
 import { Icon } from "../../shared/ui/Icons";
 
 export function WorkPanel() {
-  return <section aria-label="Рабочие модули">
-    <p className="intro">Управление кофейным направлением</p>
+  return <section className="stack" aria-label="Рабочие модули">
+    <a className="module-card" href="#/work/current">
+      <span className="module-icon"><Icon name="current" /></span>
+      <span><strong>Текущие дела</strong><small>Сегодня, неделя и месяц</small></span>
+      <Icon name="chevron" />
+    </a>
     <a className="module-card" href="#/work/roadmap">
       <span className="module-icon"><Icon name="roadmap" /></span>
       <span><strong>Дорожная карта</strong><small>Направления, точки и действия</small></span>

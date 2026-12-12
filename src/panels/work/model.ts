@@ -1,3 +1,5 @@
+import { mondayOf } from "../../core/calendar";
+
 export const workDirections = {
   product: "Продукт и качество",
   team: "Команда и обучение",
@@ -65,12 +67,7 @@ export function workPeriodKey(recurrence: WorkAction["recurrence"], calendarDate
     case "once": return "once";
     case "daily": return `day:${calendarDate}`;
     case "monthly": return `month:${calendarDate.slice(0, 7)}`;
-    case "weekly": {
-      // UTC is used only for calendar arithmetic on the already local date.
-      const monday = new Date(calendarDate);
-      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-      return `week:${monday.toISOString().slice(0, 10)}`;
-    }
+    case "weekly": return `week:${mondayOf(calendarDate)}`;
   }
 }
 
@@ -78,7 +75,7 @@ export function changesWorkSchedule(current: WorkAction, next: Pick<NewWorkActio
   return current.locationId !== next.locationId || current.recurrence !== next.recurrence;
 }
 
-function nextWorkPeriodStart(recurrence: WorkAction["recurrence"], today: string): string {
+export function nextWorkPeriodStart(recurrence: WorkAction["recurrence"], today: string): string {
   const date = new Date(today);
   switch (recurrence) {
     case "weekly":

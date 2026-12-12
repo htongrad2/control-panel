@@ -1,0 +1,20 @@
+.current-views { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.current-work :is(button, select) {
+  min-height:48px; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line); border-radius:10px; font:inherit;
+}
+.current-work button { padding:8px 4px; cursor:pointer; }
+.current-work button[aria-pressed="true"] { color:var(--accent); background:var(--active); font-weight:700; }
+.current-work :is(button, select, summary):focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.current-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap:8px; }
+.current-filters label { display:grid; gap:4px; min-width:0; color:var(--muted); font-size:.875rem; }
+.current-filters select { width:100%; min-width:0; padding:8px 10px; }
+.current-group.panel-card { padding:12px 14px; }
+.current-group h2 { color:var(--accent); }
+.current-group ul { list-style:none; margin:0; padding:0; }
+.current-group li { border-top:1px solid var(--line); }
+.current-action summary { min-height:48px; padding:10px 0; cursor:pointer; overflow-wrap:anywhere; }
+.current-action summary span { display:block; margin-inline-start:16px; color:var(--muted); font-size:.875rem; }
+.current-action dl { margin:0 0 8px; }
+.current-action dt { font-size:.875rem; color:var(--muted); }
+.current-action dd { margin:0 0 8px; white-space:pre-wrap; }

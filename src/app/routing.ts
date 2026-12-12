@@ -1,13 +1,17 @@
 import { panels, type Panel } from "../core/settings/preferences";
 
-export type Route = Panel | "settings" | "work/roadmap";
+const workRoutes = ["work/roadmap", "work/current"] as const;
+type WorkRoute = typeof workRoutes[number];
+
+export type Route = Panel | "settings" | WorkRoute;
 
 export function resolveRoute(hash: string, fallback: Panel): Route {
   const value = hash.replace(/^#\//, "");
-  if (value === "settings" || value === "work/roadmap") return value;
-  return panels.find(panel => panel === value) ?? fallback;
+  if (value === "settings") return value;
+  return workRoutes.find(route => route === value) ?? panels.find(panel => panel === value) ?? fallback;
 }
 export function panelOf(route: Route, fallback: Panel): Panel {
   if (route === "settings") return fallback;
-  return route === "work/roadmap" ? "work" : route;
+  if (route === "work/roadmap" || route === "work/current") return "work";
+  return route;
 }
