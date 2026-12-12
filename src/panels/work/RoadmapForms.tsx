@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { calendarDate, defaultTimeZone } from "../../core/calendar";
 import {
-  changesWorkSchedule, locationFormats, replacementStartDate, workDirections, workRecurrences,
-  type NewWorkAction, type WorkAction, type WorkLocation,
+  changesWorkSchedule, locationFormatLabel, locationFormats, replacementStartDate, workDirections, workRecurrences,
+  type LocationFormat, type NewWorkAction, type WorkAction, type WorkLocation,
 } from "./model";
 
 type FormControls = { busy: boolean; onCancel: () => void };
@@ -15,25 +15,36 @@ function FormButtons({ onCancel }: Pick<FormControls, "onCancel">) {
 }
 
 type LocationFormProps = FormControls & {
+  location?: WorkLocation;
+  locations: WorkLocation[];
   onSave: (input: Pick<WorkLocation, "title" | "format">) => void;
 };
 
-export function LocationForm({ busy, onCancel, onSave }: LocationFormProps) {
+export function LocationForm({ busy, location, locations, onCancel, onSave }: LocationFormProps) {
+  const [format, setFormat] = useState<LocationFormat | "new">(location?.format ?? "bakery");
+  const formats = new Set<LocationFormat>([...Object.keys(locationFormats) as LocationFormat[],
+    ...locations.map(point => point.format)]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    onSave({ title: String(data.get("title")), format: data.get("format") as WorkLocation["format"] });
+    onSave({
+      title: String(data.get("title")),
+      format: format === "new" ? `custom:${String(data.get("customFormat")).trim()}` : format,
+    });
   }
 
   return <form className="panel-card roadmap-form" aria-labelledby="location-form-title" onSubmit={submit}>
-    <h2 id="location-form-title">Новая точка</h2>
+    <h2 id="location-form-title">{location ? "Редактирование точки" : "Новая точка"}</h2>
     <fieldset disabled={busy}>
-      <label>Название точки<input name="title" required /></label>
+      <label>Название точки<input name="title" defaultValue={location?.title} required /></label>
       <label>Формат
-        <select name="format">
-          {Object.entries(locationFormats).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        <select name="format" value={format} onChange={event => setFormat(event.currentTarget.value as typeof format)}>
+          {[...formats].map(id => <option key={id} value={id}>{locationFormatLabel(id)}</option>)}
+          <option value="new">Свой формат…</option>
         </select>
       </label>
+      {format === "new" && <label>Название формата<input name="customFormat" required /></label>}
       <FormButtons onCancel={onCancel} />
     </fieldset>
   </form>;
@@ -87,7 +98,7 @@ export function ActionForm({ busy, direction, action, locations, onCancel, onSav
           onChange={event => setLocationId(event.currentTarget.value || null)}>
           <option value="">Вся сеть</option>
           {locations.map(location => <option key={location.id} value={location.id}>
-            {location.title} ({locationFormats[location.format]})
+            {location.title} ({locationFormatLabel(location.format)})
           </option>)}
         </select>
       </label>

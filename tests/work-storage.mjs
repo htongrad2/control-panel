@@ -153,6 +153,11 @@ try {
     return JSON.parse(await readFile(await file.path(), "utf8"));
   }
 
+  await page.evaluate(async () => {
+    const { readWorkData, editWorkLocation } = await import("/src/panels/work/storage.ts");
+    const location = (await readWorkData()).locations.find(point => point.title === "Тестовая пекарня");
+    await editWorkLocation(location, { title: "Обновлённая точка", format: "custom:Мобильная стойка" });
+  });
   const originalWork = await snapshot();
   const workBackup = await downloadCopy("Скачать копию Работы", "control-panel-work-2026-03-09.json");
   assert.deepEqual(workBackup.data, jsonData(originalWork));
@@ -203,6 +208,16 @@ try {
   assert.deepEqual(jsonData(await snapshot()), workBackup.data);
   console.log("PASS: work backup, invalid files, concurrent changes and restoration of archived data");
 
+  await page.getByRole("navigation", { name: "Панели управления" }).getByRole("link", { name: "Работа" }).click();
+  await page.getByRole("link", { name: /История/ }).click();
+  await page.getByRole("heading", { name: "История", level: 1 }).waitFor();
+  const storedHistory = page.getByRole("region", { name: "Отметки выполнения" });
+  const archivedEntry = storedHistory.locator("li").filter({ hasText: "Неделя с 02.03.2026" })
+    .filter({ hasText: "Тестовая пекарня · В архиве" });
+  await archivedEntry.getByText("Тест качества", { exact: true }).click();
+  await archivedEntry.getByText(saved.successfulNote, { exact: true }).waitFor();
+  assert.equal(await archivedEntry.getByText("Обновлённая точка", { exact: true }).count(), 0);
+
   await page.setViewportSize({ width: 320, height: 640 });
   await page.clock.setFixedTime(new Date("2026-03-29T20:30:00Z")); // Sunday in Moscow.
   await page.evaluate(async () => {
@@ -227,6 +242,7 @@ try {
     await action("Срок в апреле", { recurrence: "once", dueDate: "2026-04-02" });
     await action("Срок на следующей неделе", { recurrence: "once", dueDate: "2026-04-06" });
     await action("Начало завтра", { recurrence: "daily", startDate: "2026-03-31" });
+    await action("Будущее еженедельное дело", { recurrence: "weekly", startDate: "2026-04-13" });
     await archiveWorkAction(await action("Архивное дело", { recurrence: "once", dueDate: "2026-03-20" }));
   });
 
@@ -303,6 +319,20 @@ try {
       mark.actionId === previousMark.actionId && mark.periodKey === previousMark.periodKey);
   });
   assert.ok(staleMarkRemained);
+  await task("Запланировано", "Будущее еженедельное дело").click();
+  const futureCard = card("Запланировано", "Будущее еженедельное дело");
+  await futureCard.getByText("Отметка доступна с").waitFor();
+  assert.equal(await futureCard.getByRole("button", { name: "Отметить выполнение" }).count(), 0);
+  await selectPeriod("Неделя");
+  await absent("Будущее еженедельное дело");
+  await page.clock.setFixedTime(new Date("2026-04-12T21:15:00Z")); // April 13 in Moscow.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await task("К выполнению", "Будущее еженедельное дело").click();
+  await card("К выполнению", "Будущее еженедельное дело").getByRole("button", { name: "Отметить выполнение" }).click();
+  await task("Завершено", "Будущее еженедельное дело").waitFor();
+  await page.clock.setFixedTime(new Date("2026-03-31T21:15:00Z"));
+  await selectPeriod("Месяц");
+
   await task("Просрочено", "Срок в марте").waitFor();
   await task("Запланировано", "Срок в апреле").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));

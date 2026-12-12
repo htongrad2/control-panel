@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { panels, readPanel, readTheme, savePanel, saveTheme, type Panel, type Theme } from "../core/settings/preferences";
 import { SettingsScreen } from "../core/settings/SettingsScreen";
 import { PersonalPanel } from "../panels/personal/PersonalPanel";
+import { QuickWorkAction } from "../panels/work/QuickWorkAction";
+import type { WorkAction } from "../panels/work/model";
 import { CurrentWork } from "../panels/work/CurrentWork";
 import { WorkBackupSettings } from "../panels/work/WorkBackupSettings";
 import { WorkPanel } from "../panels/work/WorkPanel";
+import { WorkHistory } from "../panels/work/WorkHistory";
 import { WorkRoadmap } from "../panels/work/WorkRoadmap";
 import { HtongradPanel } from "../panels/htongrad/HtongradPanel";
 import { Icon } from "../shared/ui/Icons";
@@ -12,13 +15,14 @@ import { panelOf, resolveRoute, type Route } from "./routing";
 
 const labels: Record<Route, string> = {
   personal: "Личное", work: "Работа", htongrad: "Хтонград", settings: "Настройки",
-  "work/roadmap": "Дорожная карта", "work/current": "Текущие дела",
+  "work/roadmap": "Дорожная карта", "work/current": "Текущие дела", "work/history": "История",
 };
 
 export function App() {
   const [route, setRoute] = useState<Route>(() => resolveRoute(window.location.hash, readPanel()));
   const [lastPanel, setLastPanel] = useState<Panel>(() => panelOf(route, readPanel()));
   const [theme, setTheme] = useState<Theme>(readTheme);
+  const [createdAction, setCreatedAction] = useState<WorkAction>();
   const currentPanel = panelOf(route, lastPanel);
   useEffect(() => {
     const sync = () => {
@@ -54,13 +58,17 @@ export function App() {
         {isSubpage && <a className="icon-button" href={"#/" + currentPanel} aria-label="Назад"><Icon name="back" /></a>}
         <div><p className="eyebrow">Пульт управления</p><h1>{title}</h1></div>
       </div>
-      {route !== "settings" && <a className="icon-button" href="#/settings" aria-label="Настройки"><Icon name="settings" /></a>}
+      <div className="header-actions">
+        <QuickWorkAction key={route} onSaved={setCreatedAction} />
+        {route !== "settings" && <a className="icon-button" href="#/settings" aria-label="Настройки"><Icon name="settings" /></a>}
+      </div>
     </header>
     <main className="content" id="main-content">
       {route === "personal" && <PersonalPanel />}
       {route === "work" && <WorkPanel />}
-      {route === "work/roadmap" && <WorkRoadmap />}
-      {route === "work/current" && <CurrentWork />}
+      {route === "work/roadmap" && <WorkRoadmap createdAction={createdAction} />}
+      {route === "work/current" && <CurrentWork createdAction={createdAction} />}
+      {route === "work/history" && <WorkHistory />}
       {route === "htongrad" && <HtongradPanel />}
       {route === "settings" && <SettingsScreen theme={theme} onTheme={setTheme}><WorkBackupSettings /></SettingsScreen>}
     </main>

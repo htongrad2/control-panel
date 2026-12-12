@@ -49,6 +49,8 @@ function CurrentAction({ row, scope, planned, saving, onComplete, onCancel }: Cu
       </summary>
       <dl>
         <dt>Ожидаемый результат</dt><dd>{action.goal}</dd>
+        {!row.canChange && !completion && <><dt>Отметка доступна с</dt>
+          <dd><time dateTime={action.startDate}>{displayCalendarDate(action.startDate)}</time></dd></>}
         {action.note && <><dt>Заметка</dt><dd>{action.note}</dd></>}
         {completion?.resultNote && <><dt>Отметка о выполнении</dt><dd>{completion.resultNote}</dd></>}
       </dl>
@@ -63,7 +65,7 @@ function CurrentAction({ row, scope, planned, saving, onComplete, onCancel }: Cu
   </li>;
 }
 
-export function CurrentWork() {
+export function CurrentWork({ createdAction }: { createdAction?: WorkAction }) {
   const [data, setData] = useState<WorkData>();
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -88,7 +90,7 @@ export function CurrentWork() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", updateTime);
     };
-  }, []);
+  }, [createdAction]);
 
   async function saveCompletion(row: CurrentWorkRow, note: string) {
     if (saving) return;

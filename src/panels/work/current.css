@@ -30,3 +30,4 @@
 .current-completion button { color:var(--accent); background:var(--active); font-weight:700; }
 .current-completion, .current-cancel { margin:0 0 8px; }
 .current-work button:disabled { opacity:.62; cursor:default; }
+.history-list li:first-child { border-top:0; }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { displayCalendarDate } from "../../core/calendar";
-import { locationFormats, workDirections, workRecurrences, type WorkAction, type WorkLocation } from "./model";
+import { locationFormatLabel, workDirections, workRecurrences, type WorkAction, type WorkLocation } from "./model";
 import { ActionForm, LocationForm } from "./RoadmapForms";
-import { archiveWorkAction, createWorkAction, createWorkLocation, editWorkAction, readWorkData } from "./storage";
+import { archiveWorkAction, createWorkLocation, editWorkAction, editWorkLocation, readWorkData } from "./storage";
 import "./roadmap.css";
 
 type ActionDetailsProps = {
@@ -36,13 +36,13 @@ function ActionDetails({ action, locations, onEdit, onArchive, disabled }: Actio
 
 const directions = Object.keys(workDirections) as WorkAction["direction"][];
 
-type RoadmapForm = { type: "location" | "create" } | { type: "edit" | "archive"; action: WorkAction };
+type RoadmapForm = { type: "location"; location?: WorkLocation } | { type: "edit" | "archive"; action: WorkAction };
 
-export function WorkRoadmap() {
+export function WorkRoadmap({ createdAction }: { createdAction?: WorkAction }) {
   const [data, setData] = useState<{ locations: WorkLocation[]; actions: WorkAction[] }>();
   const [form, setForm] = useState<RoadmapForm>();
   const formArea = useRef<HTMLDivElement>(null);
-  const [direction, setDirection] = useState<WorkAction["direction"] | null>(null);
+  const [direction, setDirection] = useState<WorkAction["direction"] | null>(createdAction?.direction ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -50,12 +50,15 @@ export function WorkRoadmap() {
   useEffect(() => {
     let active = true;
     readWorkData().then(result => {
-      if (active) setData(result);
+      if (active) {
+        setData(result);
+        if (createdAction) setDirection(createdAction.direction);
+      }
     }).catch(() => {
       if (active) setError("Хранилище недоступно. Закройте другие окна приложения и откройте дорожную карту снова.");
     });
     return () => { active = false; };
-  }, []);
+  }, [createdAction]);
 
   useEffect(() => {
     if (form) formArea.current?.scrollIntoView({ block: "start" });
@@ -86,33 +89,31 @@ export function WorkRoadmap() {
   const locations = data.locations.filter(location => !location.archivedAt);
   return <div className="roadmap stack">
     {!form && <div className="roadmap-buttons">
-      <button className="roadmap-primary" type="button" onClick={() => selectForm({ type: "create" })}>Новое действие</button>
       <button type="button" onClick={() => selectForm({ type: "location" })}>Новая точка</button>
     </div>}
     {form && <div ref={formArea}>
-      {form.type === "location" && <LocationForm busy={busy} onCancel={() => selectForm()} onSave={input => {
-        void save("Точка сохранена.", async () => {
-          const location = await createWorkLocation(input);
-          setData(current => current && { ...current, locations: [...current.locations, location] });
-        });
-      }} />}
-      {(form.type === "create" || form.type === "edit") && <ActionForm
-        busy={busy} direction={direction} locations={locations} action={form.type === "edit" ? form.action : undefined}
+      {form.type === "location" && <LocationForm busy={busy} location={form.location} locations={data.locations}
+        onCancel={() => selectForm()} onSave={input => {
+          void save("Точка сохранена.", async () => {
+            const location = form.location ? await editWorkLocation(form.location, input) : await createWorkLocation(input);
+            setData(current => current && {
+              ...current, locations: form.location
+                ? current.locations.map(item => item.id === location.id ? location : item)
+                : [...current.locations, location],
+            });
+          });
+        }} />}
+      {form.type === "edit" && <ActionForm
+        busy={busy} direction={direction} locations={locations} action={form.action}
         onCancel={() => selectForm()} onSave={input => {
           void save("Действие сохранено.", async () => {
-            if (form.type === "edit") {
-              const { action, archived } = await editWorkAction(form.action, input);
-              setData(current => current && {
-                ...current,
-                actions: current.actions.map(item => item.id === form.action.id ? archived ?? action : item)
-                  .concat(archived ? [action] : []),
-              });
-              setDirection(action.direction);
-            } else {
-              const action = await createWorkAction(input);
-              setData(current => current && { ...current, actions: [...current.actions, action] });
-              setDirection(action.direction);
-            }
+            const { action, archived } = await editWorkAction(form.action, input);
+            setData(current => current && {
+              ...current,
+              actions: current.actions.map(item => item.id === form.action.id ? archived ?? action : item)
+                .concat(archived ? [action] : []),
+            });
+            setDirection(action.direction);
           });
         }} />}
       {form.type === "archive" && <section className="panel-card roadmap-archive" aria-labelledby="archive-title">
@@ -155,7 +156,11 @@ export function WorkRoadmap() {
     <details className="panel-card roadmap-locations">
       <summary>Точки ({locations.length})</summary>
       {locations.length ? <ul>
-        {locations.map(location => <li key={location.id}>{location.title} · {locationFormats[location.format]}</li>)}
+        {locations.map(location => <li key={location.id}>
+          <span>{location.title} · {locationFormatLabel(location.format)}</span>
+          <button type="button" disabled={Boolean(form)} aria-label={`Редактировать точку ${location.title}`}
+            onClick={() => selectForm({ type: "location", location })}>Редактировать</button>
+        </li>)}
       </ul> : <p>Точек пока нет.</p>}
     </details>
   </div>;

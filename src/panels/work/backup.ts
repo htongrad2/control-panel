@@ -1,7 +1,7 @@
 import { calendarDate } from "../../core/calendar";
 import { downloadBackupJson, hasFields, isUtcTimestamp, isUuid, readBackupJson } from "../../core/storage/backupFile";
 import {
-  isCalendarDate, locationFormats, workDirections, workPeriodKey, workRecurrences,
+  isCalendarDate, isLocationFormat, workDirections, workPeriodKey, workRecurrences,
   type WorkAction, type WorkCompletion, type WorkData, type WorkLocation,
 } from "./model";
 
@@ -38,7 +38,7 @@ function hasActionFields(fields: Record<string, unknown>) {
 function isLocation(value: unknown): value is WorkLocation {
   return hasFields(value, ["id", "title", "format", "archivedAt"])
     && isUuid(value.id) && isNonemptyText(value.title)
-    && typeof value.format === "string" && Object.hasOwn(locationFormats, value.format)
+    && isLocationFormat(value.format)
     && (value.archivedAt === null || isUtcTimestamp(value.archivedAt));
 }
 

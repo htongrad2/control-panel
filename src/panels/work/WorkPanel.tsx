@@ -12,5 +12,10 @@ export function WorkPanel() {
       <span><strong>Дорожная карта</strong><small>Направления, точки и действия</small></span>
       <Icon name="chevron" />
     </a>
+    <a className="module-card" href="#/work/history">
+      <span className="module-icon"><Icon name="history" /></span>
+      <span><strong>История</strong><small>Сохранённые отметки выполнения</small></span>
+      <Icon name="chevron" />
+    </a>
   </section>;
 }

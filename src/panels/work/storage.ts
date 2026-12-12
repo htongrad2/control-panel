@@ -1,7 +1,7 @@
 import { calendarDate, defaultTimeZone } from "../../core/calendar";
 import { requestResult, runTransaction, workStores } from "../../core/storage/database";
 import {
-  activeWorkPeriodKey, changesWorkSchedule, isCalendarDate, replacementStartDate, workDirections,
+  activeWorkPeriodKey, changesWorkSchedule, isCalendarDate, isLocationFormat, replacementStartDate, workDirections,
   type NewWorkAction, type WorkAction, type WorkCompletion, type WorkData, type WorkLocation,
 } from "./model";
 
@@ -35,13 +35,34 @@ export function replaceWorkData(data: WorkData, expectedCurrent: WorkData): Prom
   });
 }
 
-export async function createWorkLocation(input: Pick<WorkLocation, "title" | "format">): Promise<WorkLocation> {
+type LocationFields = Pick<WorkLocation, "title" | "format">;
+
+function validateLocation(input: LocationFields): LocationFields {
   const title = input.title.trim();
   if (!title) throw new Error("Укажите название точки.");
-  const location: WorkLocation = { id: crypto.randomUUID(), title, format: input.format, archivedAt: null };
+  if (!isLocationFormat(input.format)) throw new Error("Укажите формат точки.");
+  return { title, format: input.format };
+}
+
+export async function createWorkLocation(input: LocationFields): Promise<WorkLocation> {
+  const location: WorkLocation = { ...validateLocation(input), id: crypto.randomUUID(), archivedAt: null };
   return runTransaction(workStores.locations, "readwrite", async tx => {
     await requestResult(tx.objectStore(workStores.locations).add(location));
     return location;
+  });
+}
+
+export async function editWorkLocation(expected: WorkLocation, input: LocationFields): Promise<WorkLocation> {
+  const fields = validateLocation(input);
+  return runTransaction(workStores.locations, "readwrite", async tx => {
+    const store = tx.objectStore(workStores.locations);
+    const current = await requestResult<WorkLocation | undefined>(store.get(expected.id));
+    if (!current || current.archivedAt || current.title !== expected.title || current.format !== expected.format) {
+      throw new Error("Точка уже изменилась. Откройте дорожную карту заново.");
+    }
+    const updated = { ...current, ...fields };
+    await requestResult(store.put(updated));
+    return updated;
   });
 }
 

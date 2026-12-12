@@ -12,6 +12,25 @@ export const workDirections = {
 
 export const locationFormats = { bakery: "Пекарня", corner: "Корнер", island: "Остров" } as const;
 
+const customFormatPrefix = "custom:";
+
+export type LocationFormat = keyof typeof locationFormats | `custom:${string}`;
+
+function isStandardFormat(value: string): value is keyof typeof locationFormats {
+  return Object.hasOwn(locationFormats, value);
+}
+
+export function isLocationFormat(value: unknown): value is LocationFormat {
+  if (typeof value !== "string") return false;
+  if (isStandardFormat(value)) return true;
+  const title = value.slice(customFormatPrefix.length);
+  return value.startsWith(customFormatPrefix) && Boolean(title) && title.trim() === title;
+}
+
+export function locationFormatLabel(format: LocationFormat): string {
+  return isStandardFormat(format) ? locationFormats[format] : format.slice(customFormatPrefix.length);
+}
+
 export const workRecurrences = {
   once: "Разово", daily: "Ежедневно", weekly: "Еженедельно", monthly: "Ежемесячно",
 } as const;
@@ -19,7 +38,7 @@ export const workRecurrences = {
 export type WorkLocation = {
   id: string;
   title: string;
-  format: keyof typeof locationFormats;
+  format: LocationFormat;
   archivedAt: string | null;
 };
 
