@@ -1,14 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { locationFormats, workDirections, workRecurrences, type WorkAction, type WorkLocation } from "./model";
 import { ActionForm, LocationForm } from "./RoadmapForms";
-import { createWorkAction, createWorkLocation, readWorkData } from "./storage";
+import { archiveWorkAction, createWorkAction, createWorkLocation, editWorkAction, readWorkData } from "./storage";
 import "./roadmap.css";
 
 function displayDate(date: string) {
   return date.split("-").reverse().join(".");
 }
 
-function ActionDetails({ action, locations }: { action: WorkAction; locations: WorkLocation[] }) {
+type ActionDetailsProps = {
+  action: WorkAction;
+  locations: WorkLocation[];
+  onEdit: () => void;
+  onArchive: () => void;
+  disabled: boolean;
+};
+
+function ActionDetails({ action, locations, onEdit, onArchive, disabled }: ActionDetailsProps) {
   const location = locations.find(item => item.id === action.locationId);
   return <details className="roadmap-action">
     <summary>
@@ -22,14 +30,21 @@ function ActionDetails({ action, locations }: { action: WorkAction; locations: W
       {action.dueDate && <><dt>Срок</dt><dd>{displayDate(action.dueDate)}</dd></>}
       {action.note && <><dt>Заметка</dt><dd>{action.note}</dd></>}
     </dl>
+    <div className="roadmap-buttons">
+      <button type="button" disabled={disabled} onClick={onEdit}>Редактировать</button>
+      <button type="button" disabled={disabled} onClick={onArchive}>В архив</button>
+    </div>
   </details>;
 }
 
 const directions = Object.keys(workDirections) as WorkAction["direction"][];
 
+type RoadmapForm = { type: "location" | "create" } | { type: "edit" | "archive"; action: WorkAction };
+
 export function WorkRoadmap() {
   const [data, setData] = useState<{ locations: WorkLocation[]; actions: WorkAction[] }>();
-  const [form, setForm] = useState<"location" | "action">();
+  const [form, setForm] = useState<RoadmapForm>();
+  const formArea = useRef<HTMLDivElement>(null);
   const [direction, setDirection] = useState<WorkAction["direction"] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +60,11 @@ export function WorkRoadmap() {
     return () => { active = false; };
   }, []);
 
-  function selectForm(next?: typeof form) {
+  useEffect(() => {
+    if (form) formArea.current?.scrollIntoView({ block: "start" });
+  }, [form]);
+
+  function selectForm(next?: RoadmapForm) {
     setError("");
     setStatus("");
     setForm(next);
@@ -70,23 +89,51 @@ export function WorkRoadmap() {
   const locations = data.locations.filter(location => !location.archivedAt);
   return <div className="roadmap stack">
     {!form && <div className="roadmap-buttons">
-      <button className="roadmap-primary" type="button" onClick={() => selectForm("action")}>Новое действие</button>
-      <button type="button" onClick={() => selectForm("location")}>Новая точка</button>
+      <button className="roadmap-primary" type="button" onClick={() => selectForm({ type: "create" })}>Новое действие</button>
+      <button type="button" onClick={() => selectForm({ type: "location" })}>Новая точка</button>
     </div>}
-    {form === "location" && <LocationForm busy={busy} onCancel={() => selectForm()} onSave={input => {
-      void save("Точка сохранена.", async () => {
-        const location = await createWorkLocation(input);
-        setData(current => current && { ...current, locations: [...current.locations, location] });
-      });
-    }} />}
-    {form === "action" && <ActionForm busy={busy} direction={direction} locations={locations}
-      onCancel={() => selectForm()} onSave={input => {
-        void save("Действие сохранено.", async () => {
-          const action = await createWorkAction(input);
-          setData(current => current && { ...current, actions: [...current.actions, action] });
-          setDirection(action.direction);
+    {form && <div ref={formArea}>
+      {form.type === "location" && <LocationForm busy={busy} onCancel={() => selectForm()} onSave={input => {
+        void save("Точка сохранена.", async () => {
+          const location = await createWorkLocation(input);
+          setData(current => current && { ...current, locations: [...current.locations, location] });
         });
       }} />}
+      {(form.type === "create" || form.type === "edit") && <ActionForm
+        busy={busy} direction={direction} locations={locations} action={form.type === "edit" ? form.action : undefined}
+        onCancel={() => selectForm()} onSave={input => {
+          void save("Действие сохранено.", async () => {
+            if (form.type === "edit") {
+              const { action, archived } = await editWorkAction(form.action, input);
+              setData(current => current && {
+                ...current,
+                actions: current.actions.map(item => item.id === form.action.id ? archived ?? action : item)
+                  .concat(archived ? [action] : []),
+              });
+              setDirection(action.direction);
+            } else {
+              const action = await createWorkAction(input);
+              setData(current => current && { ...current, actions: [...current.actions, action] });
+              setDirection(action.direction);
+            }
+          });
+        }} />}
+      {form.type === "archive" && <section className="panel-card roadmap-archive" aria-labelledby="archive-title">
+        <h2 id="archive-title">Перенести действие в архив?</h2>
+        <p>{form.action.title}</p>
+        <div className="roadmap-buttons">
+          <button className="roadmap-primary" type="button" disabled={busy} onClick={() => {
+            void save("Действие в архиве.", async () => {
+              const archived = await archiveWorkAction(form.action);
+              setData(current => current && {
+                ...current, actions: current.actions.map(item => item.id === archived.id ? archived : item),
+              });
+            });
+          }}>Перенести в архив</button>
+          <button type="button" disabled={busy} onClick={() => selectForm()}>Отмена</button>
+        </div>
+      </section>}
+    </div>}
     {error && <p className="roadmap-feedback" role="alert">{error}</p>}
     {status && <p className="roadmap-feedback" role="status">{status}</p>}
 
@@ -100,7 +147,9 @@ export function WorkRoadmap() {
             {workDirections[id]}<span aria-label={`Действий: ${actions.length}`}>{actions.length}</span>
           </button></h2>
           <div id={`direction-${id}`} className="roadmap-direction-content" hidden={!expanded}>
-            {actions.length ? actions.map(action => <ActionDetails key={action.id} action={action} locations={data.locations} />)
+            {actions.length ? actions.map(action => <ActionDetails key={action.id} action={action} locations={data.locations} disabled={Boolean(form)}
+              onEdit={() => selectForm({ type: "edit", action })}
+              onArchive={() => selectForm({ type: "archive", action })} />)
               : <p>Действий пока нет.</p>}
           </div>
         </section>;

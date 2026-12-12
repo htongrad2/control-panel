@@ -43,7 +43,7 @@ export function LocalDataSettings() {
   }
 
   return <section className="panel-card">
-    <h2>Локальные данные</h2>
+    <h2>Диагностика хранилища</h2>
     <p>{count === undefined ? "Проверка хранилища" : `Тестовых записей: ${count}`}</p>
     <div className="data-actions">
       <button type="button" disabled={busy || count === undefined || pending !== undefined} onClick={() => void run(async () => {

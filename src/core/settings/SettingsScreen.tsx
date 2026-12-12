@@ -13,6 +13,6 @@ export function SettingsScreen({ theme, onTheme }: { theme: Theme; onTheme: (the
       </fieldset>
     </section>
     <LocalDataSettings />
-    <section className="panel-card"><h2>О приложении</h2><p>Версия 0.2.1 · Тестовый режим</p><OfflineStatus /></section>
+    <section className="panel-card"><h2>О приложении</h2><p>Версия 0.2.1</p><OfflineStatus /></section>
   </div>;
 }

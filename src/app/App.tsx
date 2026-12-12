@@ -52,7 +52,6 @@ export function App() {
       {route !== "settings" && <a className="icon-button" href="#/settings" aria-label="Настройки"><Icon name="settings" /></a>}
     </header>
     <main className="content" id="main-content">
-      <p className="test-label">Тестовый режим · только вымышленные данные</p>
       {route === "personal" && <PersonalPanel />}
       {route === "work" && <WorkPanel />}
       {route === "work/roadmap" && <WorkRoadmap />}

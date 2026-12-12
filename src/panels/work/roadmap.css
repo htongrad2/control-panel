@@ -36,3 +36,5 @@
 .roadmap-action dd { margin:0 0 8px; white-space:pre-wrap; }
 .roadmap-locations.panel-card { padding-block:0; }
 .roadmap-locations.panel-card :is(ul, p) { margin:0 0 12px; }
+.roadmap-action .roadmap-buttons { margin-bottom:8px; }
+.roadmap-archive .roadmap-buttons { margin-top:12px; }

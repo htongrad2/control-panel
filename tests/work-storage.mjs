@@ -109,7 +109,35 @@ try {
   assert.equal(next.repeated, "ConstraintError");
   assert.equal(next.day, "day:2026-04-01");
   assert.equal(next.month, "month:2026-04");
-  console.log("PASS: work storage v1 migration, browser restart, unique completions and local periods");
+  const history = await page.evaluate(async firstId => {
+    const { readWorkData, editWorkAction, archiveWorkAction, completeWorkAction } =
+      await import("/src/panels/work/storage.ts");
+    const previous = await readWorkData();
+    const current = previous.actions.find(action => action.id === firstId);
+    const changed = await editWorkAction(current, { ...current, title: "Обновлённая проверка" });
+    const stale = await archiveWorkAction(current).then(() => false, () => true);
+    const daily = { ...changed.action, recurrence: "daily", dueDate: null };
+    const premature = await editWorkAction(changed.action, { ...daily, startDate: "2026-03-10" })
+      .then(() => false, () => true);
+    const replaced = await editWorkAction(changed.action, { ...daily, startDate: "2026-03-16" });
+    const discontinued = await completeWorkAction(firstId, "week:2026-03-09").then(() => false, () => true);
+    const future = await completeWorkAction(replaced.action.id, "day:2026-03-09").then(() => false, () => true);
+    const archived = await archiveWorkAction(replaced.action);
+    const after = await readWorkData();
+    return {
+      changed, archived, replaced, premature, stale, discontinued, future,
+      previous: previous.completions, after: after.completions, locations: after.locations,
+    };
+  }, saved.firstId);
+  assert.equal(history.changed.action.id, saved.firstId);
+  assert.equal(history.changed.action.title, "Обновлённая проверка");
+  assert.equal(history.replaced.archived.id, saved.firstId);
+  assert.notEqual(history.replaced.action.id, saved.firstId);
+  assert.ok(history.archived.archivedAt);
+  assert.ok(history.premature && history.stale && history.discontinued && history.future);
+  assert.deepEqual(history.after, history.previous);
+  assert.deepEqual(history.locations, saved.data.locations);
+  console.log("PASS: work storage v1 migration, browser restart, unique completions, local periods and history across edits");
 } finally {
   await context?.close();
   await server.close();

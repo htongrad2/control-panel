@@ -1,7 +1,7 @@
 import { calendarDate, defaultTimeZone } from "../../core/calendar";
 import { requestResult, runTransaction, workStores } from "../../core/storage/database";
 import {
-  isCalendarDate, workDirections, workPeriodKey,
+  changesWorkSchedule, isCalendarDate, replacementStartDate, workDirections, workPeriodKey,
   type NewWorkAction, type WorkAction, type WorkCompletion, type WorkLocation,
 } from "./model";
 
@@ -26,7 +26,7 @@ export async function createWorkLocation(input: Pick<WorkLocation, "title" | "fo
   });
 }
 
-export async function createWorkAction(input: NewWorkAction): Promise<WorkAction> {
+function validateWorkAction(input: NewWorkAction): NewWorkAction {
   const title = input.title.trim();
   const goal = input.goal.trim();
   if (!title || !goal || !Object.hasOwn(workDirections, input.direction)) {
@@ -36,20 +36,82 @@ export async function createWorkAction(input: NewWorkAction): Promise<WorkAction
     && (!isCalendarDate(input.dueDate) || input.dueDate < input.startDate))) {
     throw new Error("Проверьте дату начала и срок разового действия.");
   }
-  const createdAt = new Date().toISOString();
-  const action: WorkAction = {
-    ...input, title, goal, id: crypto.randomUUID(), createdAt, updatedAt: createdAt, archivedAt: null,
-    timeZone: defaultTimeZone,
+  return {
+    title, goal, direction: input.direction, startDate: input.startDate, note: input.note,
+    ...(input.scope === "location" ? { scope: "location", locationId: input.locationId } : { scope: "network", locationId: null }),
+    ...(input.recurrence === "once" ? { recurrence: "once", dueDate: input.dueDate } : { recurrence: input.recurrence, dueDate: null }),
   };
+}
+
+function newWorkAction(input: NewWorkAction, timeZone: string, createdAt: string): WorkAction {
+  return { ...input, id: crypto.randomUUID(), createdAt, updatedAt: createdAt, archivedAt: null, timeZone };
+}
+
+async function ensureActiveLocation(tx: IDBTransaction, input: NewWorkAction) {
+  if (input.scope === "network") return;
+  const location = await requestResult<WorkLocation | undefined>(
+    tx.objectStore(workStores.locations).get(input.locationId),
+  );
+  if (!location || location.archivedAt) throw new Error("Выберите действующую точку.");
+}
+
+async function activeWorkAction(store: IDBObjectStore, id: string, expectedUpdate?: string): Promise<WorkAction> {
+  const action = await requestResult<WorkAction | undefined>(store.get(id));
+  if (!action || action.archivedAt) throw new Error("Действие недоступно.");
+  if (expectedUpdate !== undefined && action.updatedAt !== expectedUpdate) {
+    throw new Error("Действие уже изменилось. Откройте дорожную карту заново.");
+  }
+  return action;
+}
+
+export async function createWorkAction(input: NewWorkAction): Promise<WorkAction> {
+  const action = newWorkAction(validateWorkAction(input), defaultTimeZone, new Date().toISOString());
   return runTransaction([workStores.locations, workStores.actions], "readwrite", async tx => {
-    if (action.scope === "location") {
-      const location = await requestResult<WorkLocation | undefined>(
-        tx.objectStore(workStores.locations).get(action.locationId),
-      );
-      if (!location || location.archivedAt) throw new Error("Выберите действующую точку.");
-    }
+    await ensureActiveLocation(tx, action);
     await requestResult(tx.objectStore(workStores.actions).add(action));
     return action;
+  });
+}
+
+export async function editWorkAction(
+  action: Pick<WorkAction, "id" | "updatedAt">, input: NewWorkAction,
+): Promise<{ action: WorkAction; archived?: WorkAction }> {
+  const fields = validateWorkAction(input);
+  return runTransaction([workStores.locations, workStores.actions], "readwrite", async tx => {
+    const store = tx.objectStore(workStores.actions);
+    const current = await activeWorkAction(store, action.id, action.updatedAt);
+    await ensureActiveLocation(tx, fields);
+    const now = new Date();
+    const today = calendarDate(now, current.timeZone);
+    const updatedAt = new Date(Math.max(now.getTime(), Date.parse(current.updatedAt) + 1)).toISOString();
+
+    if (changesWorkSchedule(current, fields)) {
+      if (fields.startDate < replacementStartDate(current, fields.recurrence, today)) {
+        throw new Error("Выберите дату начала в новом периоде.");
+      }
+      const archived = { ...current, updatedAt, archivedAt: now.toISOString() };
+      const replacement = newWorkAction(fields, current.timeZone, now.toISOString());
+      await Promise.all([requestResult(store.put(archived)), requestResult(store.add(replacement))]);
+      return { action: replacement, archived };
+    }
+
+    if (fields.startDate !== current.startDate && (current.startDate <= today || fields.startDate < today)) {
+      throw new Error("Дату начала можно изменить до начала действия.");
+    }
+    const edited: WorkAction = { ...current, ...fields, updatedAt };
+    await requestResult(store.put(edited));
+    return { action: edited };
+  });
+}
+
+export function archiveWorkAction(action: Pick<WorkAction, "id" | "updatedAt">): Promise<WorkAction> {
+  return runTransaction(workStores.actions, "readwrite", async tx => {
+    const store = tx.objectStore(workStores.actions);
+    const current = await activeWorkAction(store, action.id, action.updatedAt);
+    const archivedAt = new Date().toISOString();
+    const archived = { ...current, archivedAt, updatedAt: archivedAt };
+    await requestResult(store.put(archived));
+    return archived;
   });
 }
 
@@ -57,8 +119,7 @@ export function completeWorkAction(
   actionId: string, periodKey: string, resultNote?: string,
 ): Promise<WorkCompletion> {
   return runTransaction(Object.values(workStores), "readwrite", async tx => {
-    const action = await requestResult<WorkAction | undefined>(tx.objectStore(workStores.actions).get(actionId));
-    if (!action || action.archivedAt) throw new Error("Действие недоступно.");
+    const action = await activeWorkAction(tx.objectStore(workStores.actions), actionId);
     const now = new Date();
     const today = calendarDate(now, action.timeZone);
     if (action.startDate > today || periodKey !== workPeriodKey(action.recurrence, today)) {

@@ -96,6 +96,44 @@ import assert from 'node:assert/strict';
   await page.getByText("04.03.2026", { exact: true }).waitFor();
   await check("Дорожная карта");
   console.log("PASS: roadmap forms, Moscow calendar, seven directions and saved actions at 320px");
+  async function openAction(title) {
+    const summaryTitle = page.getByText(title, { exact: true });
+    if (!(await summaryTitle.evaluate(node => node.closest("details").open))) await summaryTitle.click();
+  }
+  await page.getByRole("button", { name: "Редактировать" }).click();
+  const edit = page.getByRole("form", { name: "Редактирование действия" });
+  assert.equal(await edit.getByLabel("Название действия").inputValue(), "Тест качества");
+  await edit.getByLabel("Название действия").fill("Обновлённый тест качества");
+  await edit.getByRole("button", { name: "Сохранить" }).click();
+  await page.getByText("Действие сохранено.").waitFor();
+  await page.getByText("Обновлённый тест качества", { exact: true }).waitFor();
+
+  await directions.getByRole("button", { name: /Команда и обучение/ }).click();
+  await openAction("Тест обучения");
+  await page.getByRole("button", { name: "Редактировать" }).click();
+  await edit.getByLabel("Периодичность").selectOption("daily");
+  assert.equal(await edit.getByLabel("Дата начала").inputValue(), "2026-03-09");
+  await edit.getByRole("button", { name: "Сохранить" }).click();
+  await page.getByText("Действие сохранено.").waitFor();
+  assert.equal(await page.getByText("Тест обучения", { exact: true }).count(), 1);
+  await openAction("Тест обучения");
+  await page.getByText("Ежедневно", { exact: true }).waitFor();
+
+  await page.getByRole("button", { name: "В архив", exact: true }).click();
+  const confirmArchive = page.getByRole("region", { name: "Перенести действие в архив?" });
+  await confirmArchive.getByRole("button", { name: "Отмена" }).click();
+  await page.getByText("Тест обучения", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "В архив", exact: true }).click();
+  await confirmArchive.getByRole("button", { name: "Перенести в архив" }).click();
+  await page.getByText("Действие в архиве.").waitFor();
+  await page.reload();
+  await directions.getByRole("button", { name: /Команда и обучение/ }).click();
+  await page.getByText("Действий пока нет.", { exact: true }).filter({ visible: true }).waitFor();
+  assert.equal(await page.getByText("Тест обучения", { exact: true }).count(), 0);
+  await directions.getByRole("button", { name: /Продукт и качество/ }).click();
+  await page.getByText("Обновлённый тест качества", { exact: true }).waitFor();
+  await page.getByText("Точки (1)", { exact: true }).waitFor();
+  console.log("PASS: roadmap edits, future schedule, archive, and points after reload");
   assert.deepEqual(errors,[]);
   console.log('PASS: first launch, all 3 tabs, roadmap, browser back, settings, theme persistence, last tab, invalid route, reload, panel accents in both themes, 320px width, no JS errors');
  }finally{await browser.close();}

@@ -71,3 +71,29 @@ export function workPeriodKey(recurrence: WorkAction["recurrence"], calendarDate
     }
   }
 }
+
+export function changesWorkSchedule(current: WorkAction, next: Pick<NewWorkAction, "locationId" | "recurrence">) {
+  return current.locationId !== next.locationId || current.recurrence !== next.recurrence;
+}
+
+function nextWorkPeriodStart(recurrence: WorkAction["recurrence"], today: string): string {
+  const date = new Date(today);
+  switch (recurrence) {
+    case "weekly":
+      date.setUTCDate(date.getUTCDate() + 7 - (date.getUTCDay() + 6) % 7);
+      break;
+    case "monthly":
+      date.setUTCMonth(date.getUTCMonth() + 1, 1);
+      break;
+    default:
+      date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+export function replacementStartDate(current: WorkAction, recurrence: WorkAction["recurrence"], today: string) {
+  if (current.startDate > today) return today;
+  const oldBoundary = nextWorkPeriodStart(current.recurrence, today);
+  const newBoundary = nextWorkPeriodStart(recurrence, today);
+  return oldBoundary > newBoundary ? oldBoundary : newBoundary;
+}

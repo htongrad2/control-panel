@@ -37,7 +37,6 @@ h1 { font-size:1.55rem; line-height:1.15; margin:4px 0 0; overflow-wrap:anywhere
 .icon-button { display:grid; place-items:center; width:48px; height:48px; flex:none; border-radius:12px; }
 .icon-button svg { color:var(--accent); }
 .content { padding:16px 16px calc(104px + env(safe-area-inset-bottom, 0px)); flex:1; min-width:0; }
-.test-label { color:var(--muted); font-size:.78rem; margin:0 0 14px; }
 .panel-card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px; overflow-wrap:anywhere; }
 .panel-card h2 { font-size:1.15rem; margin:0 0 10px; }
 .panel-card p { color:var(--muted); margin:0; line-height:1.55; }
