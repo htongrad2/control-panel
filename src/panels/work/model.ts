@@ -8,10 +8,16 @@ export const workDirections = {
   development: "Развитие направления",
 } as const;
 
+export const locationFormats = { bakery: "Пекарня", corner: "Корнер", island: "Остров" } as const;
+
+export const workRecurrences = {
+  once: "Разово", daily: "Ежедневно", weekly: "Еженедельно", monthly: "Ежемесячно",
+} as const;
+
 export type WorkLocation = {
   id: string;
   title: string;
-  format: "bakery" | "corner" | "island";
+  format: keyof typeof locationFormats;
   archivedAt: string | null;
 };
 
@@ -50,14 +56,6 @@ export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-export function workCalendarDate(now: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en", {
-    timeZone, calendar: "iso8601", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(now);
-  const part = (key: string) => parts.find(({ type }) => type === key)?.value;
-  return `${part("year")?.padStart(4, "0")}-${part("month")}-${part("day")}`;
 }
 
 export function workPeriodKey(recurrence: WorkAction["recurrence"], calendarDate: string): string {

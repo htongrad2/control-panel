@@ -1,3 +1,4 @@
+import { calendarDate } from "../calendar";
 import type { TestRecord } from "./database";
 
 const format = "control-panel-test-backup";
@@ -39,7 +40,7 @@ export function downloadBackup(records: readonly TestRecord[]) {
   const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `control-panel-test-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `control-panel-test-${calendarDate(new Date())}.json`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

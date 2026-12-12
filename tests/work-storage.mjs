@@ -14,7 +14,7 @@ try {
   await server.listen();
   const url = server.resolvedUrls.local[0];
   const start = "2026-03-01T22:30:00.000Z"; // Monday, March 2 in Moscow.
-  context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "Europe/Moscow" });
+  context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "America/Los_Angeles" });
   let page = context.pages()[0];
   await page.goto(url);
 
@@ -88,7 +88,7 @@ try {
   assert.equal(original.resultNote, saved.successfulNote);
 
   await context.close();
-  context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "America/Los_Angeles" });
+  context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "Asia/Tokyo" });
   page = context.pages()[0];
   await page.goto(url + "#/settings");
   await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
@@ -98,10 +98,11 @@ try {
   await page.clock.setFixedTime(new Date("2026-03-08T22:30:00.000Z"));
   const next = await page.evaluate(async ({ firstId, onceId }) => {
     const { completeWorkAction } = await import("/src/panels/work/storage.ts");
-    const { workCalendarDate, workPeriodKey } = await import("/src/panels/work/model.ts");
+    const { workPeriodKey } = await import("/src/panels/work/model.ts");
+    const { calendarDate } = await import("/src/core/calendar.ts");
     const following = await completeWorkAction(firstId, "week:2026-03-09");
     const repeated = await completeWorkAction(onceId, "once").then(() => null, error => error.name);
-    const april = workCalendarDate(new Date("2026-03-31T22:30:00.000Z"), "Europe/Moscow");
+    const april = calendarDate(new Date("2026-03-31T22:30:00.000Z"));
     return { following, repeated, day: workPeriodKey("daily", april), month: workPeriodKey("monthly", april) };
   }, { firstId: saved.firstId, onceId: saved.onceId });
   assert.equal(next.following.periodKey, "week:2026-03-09");

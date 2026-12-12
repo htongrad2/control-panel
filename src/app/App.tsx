@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { panels, readPanel, readTheme, savePanel, saveTheme, type Panel, type Theme } from "../core/settings/preferences";
 import { SettingsScreen } from "../core/settings/SettingsScreen";
 import { PersonalPanel } from "../panels/personal/PersonalPanel";
-import { WorkPanel, RoadmapPreview } from "../panels/work/WorkPanel";
+import { WorkPanel } from "../panels/work/WorkPanel";
+import { WorkRoadmap } from "../panels/work/WorkRoadmap";
 import { HtongradPanel } from "../panels/htongrad/HtongradPanel";
 import { Icon } from "../shared/ui/Icons";
 import { panelOf, resolveRoute, type Route } from "./routing";
@@ -51,10 +52,10 @@ export function App() {
       {route !== "settings" && <a className="icon-button" href="#/settings" aria-label="Настройки"><Icon name="settings" /></a>}
     </header>
     <main className="content" id="main-content">
-      <p className="test-label">Тестовый режим · без рабочих данных</p>
+      <p className="test-label">Тестовый режим · только вымышленные данные</p>
       {route === "personal" && <PersonalPanel />}
       {route === "work" && <WorkPanel />}
-      {route === "work/roadmap" && <RoadmapPreview />}
+      {route === "work/roadmap" && <WorkRoadmap />}
       {route === "htongrad" && <HtongradPanel />}
       {route === "settings" && <SettingsScreen theme={theme} onTheme={setTheme} />}
     </main>

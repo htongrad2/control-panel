@@ -1,6 +1,7 @@
+import { calendarDate, defaultTimeZone } from "../../core/calendar";
 import { requestResult, runTransaction, workStores } from "../../core/storage/database";
 import {
-  isCalendarDate, workCalendarDate, workDirections, workPeriodKey,
+  isCalendarDate, workDirections, workPeriodKey,
   type NewWorkAction, type WorkAction, type WorkCompletion, type WorkLocation,
 } from "./model";
 
@@ -38,7 +39,7 @@ export async function createWorkAction(input: NewWorkAction): Promise<WorkAction
   const createdAt = new Date().toISOString();
   const action: WorkAction = {
     ...input, title, goal, id: crypto.randomUUID(), createdAt, updatedAt: createdAt, archivedAt: null,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: defaultTimeZone,
   };
   return runTransaction([workStores.locations, workStores.actions], "readwrite", async tx => {
     if (action.scope === "location") {
@@ -59,7 +60,7 @@ export function completeWorkAction(
     const action = await requestResult<WorkAction | undefined>(tx.objectStore(workStores.actions).get(actionId));
     if (!action || action.archivedAt) throw new Error("Действие недоступно.");
     const now = new Date();
-    const today = workCalendarDate(now, action.timeZone);
+    const today = calendarDate(now, action.timeZone);
     if (action.startDate > today || periodKey !== workPeriodKey(action.recurrence, today)) {
       throw new Error("Выберите действующий период.");
     }
