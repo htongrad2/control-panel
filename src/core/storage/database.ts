@@ -1,8 +1,13 @@
 export type TestRecord = { id: string; createdAt: string };
 
 const databaseName = "control-panel";
-const schemaVersion = 1;
+const schemaVersion = 2;
 const recordsStore = "testRecords";
+export const workStores = {
+  locations: "workLocations",
+  actions: "workActions",
+  completions: "workCompletions",
+} as const;
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -10,7 +15,13 @@ function openDatabase(): Promise<IDBDatabase> {
     let blocked = false;
     request.onupgradeneeded = ({ oldVersion }) => {
       // Apply migrations in order, within the upgrade transaction.
-      if (oldVersion < 1) request.result.createObjectStore(recordsStore, { keyPath: "id" });
+      const database = request.result;
+      if (oldVersion < 1) database.createObjectStore(recordsStore, { keyPath: "id" });
+      if (oldVersion < 2) {
+        database.createObjectStore(workStores.locations, { keyPath: "id" });
+        database.createObjectStore(workStores.actions, { keyPath: "id" });
+        database.createObjectStore(workStores.completions, { keyPath: ["actionId", "periodKey"] });
+      }
     };
     request.onblocked = () => {
       blocked = true;
@@ -29,41 +40,54 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-async function transaction<T>(
+export function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function runTransaction<T>(
+  stores: string | string[],
   mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore) => IDBRequest<T>,
+  operation: (transaction: IDBTransaction) => Promise<T>,
 ): Promise<T> {
   const database = await openDatabase();
   try {
-    return await new Promise((resolve, reject) => {
-      const tx = database.transaction(recordsStore, mode);
-      tx.onabort = () => reject(tx.error ?? new Error("Операция отменена."));
-      try {
-        const request = operation(tx.objectStore(recordsStore));
-        tx.oncomplete = () => resolve(request.result);
-      } catch (error) {
-        tx.abort();
-        reject(error);
-      }
+    const transaction = database.transaction(stores, mode);
+    const finished = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error("Операция отменена."));
     });
+    const result = (async () => {
+      try {
+        return await operation(transaction);
+      } catch (error) {
+        // A failed request may already have started aborting the transaction.
+        try { transaction.abort(); } catch { /* transaction is already inactive */ }
+        throw error;
+      }
+    })();
+    const [value] = await Promise.all([result, finished]);
+    return value;
   } finally {
     database.close();
   }
 }
 
 export function readTestRecords(): Promise<TestRecord[]> {
-  return transaction("readonly", store => store.getAll());
+  return runTransaction(recordsStore, "readonly", tx => requestResult(tx.objectStore(recordsStore).getAll()));
 }
 
 export function addTestRecord() {
   const record: TestRecord = { id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-  return transaction("readwrite", store => store.add(record));
+  return runTransaction(recordsStore, "readwrite", tx => requestResult(tx.objectStore(recordsStore).add(record)));
 }
 
 export function replaceTestRecords(records: readonly TestRecord[]) {
-  return transaction("readwrite", store => {
-    const cleared = store.clear();
-    for (const record of records) store.add(record);
-    return cleared;
+  return runTransaction(recordsStore, "readwrite", async tx => {
+    const store = tx.objectStore(recordsStore);
+    await requestResult(store.clear());
+    await Promise.all(records.map(record => requestResult(store.add(record))));
   });
 }

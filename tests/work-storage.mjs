@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+const profile = await mkdtemp(join(tmpdir(), "control-panel-work-"));
+const launchOptions = process.env.CHROMIUM_PATH
+  ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } : {};
+let context;
+try {
+  await server.listen();
+  const url = server.resolvedUrls.local[0];
+  const start = "2026-03-01T22:30:00.000Z"; // Monday, March 2 in Moscow.
+  context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "Europe/Moscow" });
+  let page = context.pages()[0];
+  await page.goto(url);
+
+  const legacyRecord = await page.evaluate(() => new Promise((resolve, reject) => {
+    const record = { id: crypto.randomUUID(), createdAt: "2026-02-01T00:00:00.000Z" };
+    const request = indexedDB.open("control-panel", 1);
+    request.onerror = () => reject(request.error);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("testRecords", { keyPath: "id" }).add(record);
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      resolve(record);
+    };
+  }));
+
+  await page.goto(url + "#/settings");
+  await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
+  await page.clock.setFixedTime(new Date(start));
+  const saved = await page.evaluate(async () => {
+    const { readWorkData, createWorkLocation, createWorkAction, completeWorkAction } =
+      await import("/src/panels/work/storage.ts");
+    const { readTestRecords } = await import("/src/core/storage/database.ts");
+    const before = await readWorkData();
+    const locations = await Promise.all([
+      createWorkLocation({ title: "Тестовая пекарня", format: "bakery" }),
+      createWorkLocation({ title: "Тестовый корнер", format: "corner" }),
+      createWorkLocation({ title: "Тестовый остров", format: "island" }),
+    ]);
+    const fields = { title: "Тест качества", goal: "Проверить образец", direction: "product", startDate: "2026-03-02" };
+    const scoped = { scope: "location", recurrence: "weekly", dueDate: null };
+    const network = { scope: "network", locationId: null, recurrence: "once", dueDate: "2026-03-03" };
+    const [first, second, once, future] = await Promise.all([
+      createWorkAction({ ...fields, ...scoped, locationId: locations[0].id }),
+      createWorkAction({ ...fields, ...scoped, locationId: locations[1].id }),
+      createWorkAction({ ...fields, ...network }),
+      createWorkAction({ ...fields, ...scoped, locationId: locations[2].id, startDate: "2026-03-03" }),
+    ]);
+    const week = "week:2026-03-02";
+    const attempts = await Promise.allSettled([
+      completeWorkAction(first.id, week, "Тестовая отметка"),
+      completeWorkAction(first.id, week, "Дубликат"),
+    ]);
+    await completeWorkAction(second.id, week);
+    await completeWorkAction(once.id, "once");
+    const failures = await Promise.allSettled([
+      createWorkAction({ ...fields, ...scoped, locationId: crypto.randomUUID() }),
+      createWorkAction({ ...fields, ...network, dueDate: "2026-02-30" }),
+      completeWorkAction(first.id, "week:2026-02-23"),
+      completeWorkAction(future.id, week),
+    ]);
+    return {
+      before, data: await readWorkData(), legacy: await readTestRecords(),
+      attempts: attempts.map(result => result.status === "rejected" ? result.reason.name : result.status),
+      failures: failures.map(result => result.status),
+      firstId: first.id, onceId: once.id,
+      successfulNote: attempts.find(result => result.status === "fulfilled")?.value.resultNote,
+    };
+  });
+  assert.deepEqual(saved.before, { locations: [], actions: [], completions: [] });
+  assert.deepEqual(saved.legacy, [legacyRecord]);
+  assert.deepEqual(saved.attempts.sort(), ["ConstraintError", "fulfilled"]);
+  assert.deepEqual(saved.failures, ["rejected", "rejected", "rejected", "rejected"]);
+  assert.equal(saved.data.locations.length, 3);
+  assert.equal(saved.data.actions.length, 4);
+  assert.equal(saved.data.completions.length, 3);
+  const original = saved.data.completions.find(item => item.actionId === saved.firstId);
+  assert.equal(original.snapshot.locationTitle, "Тестовая пекарня");
+  assert.equal(original.snapshot.timeZone, "Europe/Moscow");
+  assert.equal(original.completedAt, start);
+  assert.equal(original.resultNote, saved.successfulNote);
+
+  await context.close();
+  context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "America/Los_Angeles" });
+  page = context.pages()[0];
+  await page.goto(url + "#/settings");
+  await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
+  const reloaded = await page.evaluate(async () => (await import("/src/panels/work/storage.ts")).readWorkData());
+  assert.deepEqual(reloaded, saved.data);
+
+  await page.clock.setFixedTime(new Date("2026-03-08T22:30:00.000Z"));
+  const next = await page.evaluate(async ({ firstId, onceId }) => {
+    const { completeWorkAction } = await import("/src/panels/work/storage.ts");
+    const { workCalendarDate, workPeriodKey } = await import("/src/panels/work/model.ts");
+    const following = await completeWorkAction(firstId, "week:2026-03-09");
+    const repeated = await completeWorkAction(onceId, "once").then(() => null, error => error.name);
+    const april = workCalendarDate(new Date("2026-03-31T22:30:00.000Z"), "Europe/Moscow");
+    return { following, repeated, day: workPeriodKey("daily", april), month: workPeriodKey("monthly", april) };
+  }, { firstId: saved.firstId, onceId: saved.onceId });
+  assert.equal(next.following.periodKey, "week:2026-03-09");
+  assert.equal(next.repeated, "ConstraintError");
+  assert.equal(next.day, "day:2026-04-01");
+  assert.equal(next.month, "month:2026-04");
+  console.log("PASS: work storage v1 migration, browser restart, unique completions and local periods");
+} finally {
+  await context?.close();
+  await server.close();
+  await rm(profile, { recursive: true, force: true });
+}
