@@ -42,7 +42,7 @@ export function App() {
     window.scrollTo(0, 0);
   }, [title]);
   const isSubpage = route === "settings" || route === "work/roadmap";
-  return <div className="app-shell">
+  return <div className="app-shell" data-panel={route === "settings" ? undefined : currentPanel}>
     <header className="header">
       <div className="header-main">
         {isSubpage && <a className="icon-button" href={"#/" + currentPanel} aria-label="Назад"><Icon name="back" /></a>}

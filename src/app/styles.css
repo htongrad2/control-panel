@@ -1,16 +1,29 @@
 :root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color-scheme: light; --bg:#f4f5f7; --surface:#fff; --ink:#18212d; --muted:#536173; --line:#dce1e7; --accent:#185b8c; --active:#e1edf7;
+  --personal-accent:#21634a; --personal-active:#e6f3eb;
+  --work-accent:#6f5000; --work-active:#fff3cd;
+  --htongrad-accent:#9c3941; --htongrad-active:#fceaec;
   font-synthesis:none; text-rendering:optimizeLegibility;
 }
 :root[data-theme="dark"] {
   color-scheme: dark; --bg:#151a21; --surface:#202731; --ink:#edf1f6; --muted:#b7c3d2; --line:#3b4654; --accent:#a6d4ff; --active:#293f55;
+  --personal-accent:#76d7aa; --personal-active:#243b32;
+  --work-accent:#ffd166; --work-active:#40351f;
+  --htongrad-accent:#ffa0a0; --htongrad-active:#442a32;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]), :root[data-theme="system"] {
     color-scheme: dark; --bg:#151a21; --surface:#202731; --ink:#edf1f6; --muted:#b7c3d2; --line:#3b4654; --accent:#a6d4ff; --active:#293f55;
+    --personal-accent:#76d7aa; --personal-active:#243b32;
+    --work-accent:#ffd166; --work-active:#40351f;
+    --htongrad-accent:#ffa0a0; --htongrad-active:#442a32;
   }
 }
+.app-shell[data-panel="personal"] { --accent:var(--personal-accent); --active:var(--personal-active); }
+.app-shell[data-panel="work"] { --accent:var(--work-accent); --active:var(--work-active); }
+.app-shell[data-panel="htongrad"] { --accent:var(--htongrad-accent); --active:var(--htongrad-active); }
+
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); }
 a { color:inherit; text-decoration:none; }
