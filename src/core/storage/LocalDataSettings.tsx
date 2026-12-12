@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { downloadBackup, readBackup } from "./backup";
 import { addTestRecord, readTestRecords, replaceTestRecords, type TestRecord } from "./database";
 
 export function LocalDataSettings() {
+  const titleId = useId();
   const [count, setCount] = useState<number>();
   const [pending, setPending] = useState<TestRecord[]>();
   const [busy, setBusy] = useState(true);
@@ -42,8 +43,8 @@ export function LocalDataSettings() {
     if (file) void run(async () => setPending(await readBackup(file)), "Не удалось открыть резервную копию.");
   }
 
-  return <section className="panel-card">
-    <h2>Диагностика хранилища</h2>
+  return <section className="panel-card" aria-labelledby={titleId}>
+    <h2 id={titleId}>Диагностика хранилища</h2>
     <p>{count === undefined ? "Проверка хранилища" : `Тестовых записей: ${count}`}</p>
     <div className="data-actions">
       <button type="button" disabled={busy || count === undefined || pending !== undefined} onClick={() => void run(async () => {

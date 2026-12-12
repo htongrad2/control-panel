@@ -2,17 +2,36 @@ import { calendarDate, defaultTimeZone } from "../../core/calendar";
 import { requestResult, runTransaction, workStores } from "../../core/storage/database";
 import {
   changesWorkSchedule, isCalendarDate, replacementStartDate, workDirections, workPeriodKey,
-  type NewWorkAction, type WorkAction, type WorkCompletion, type WorkLocation,
+  type NewWorkAction, type WorkAction, type WorkCompletion, type WorkData, type WorkLocation,
 } from "./model";
 
+const workStoreNames = Object.values(workStores);
+
+async function readWorkTransaction(tx: IDBTransaction): Promise<WorkData> {
+  const [locations, actions, completions] = await Promise.all([
+    requestResult<WorkLocation[]>(tx.objectStore(workStores.locations).getAll()),
+    requestResult<WorkAction[]>(tx.objectStore(workStores.actions).getAll()),
+    requestResult<WorkCompletion[]>(tx.objectStore(workStores.completions).getAll()),
+  ]);
+  return { locations, actions, completions };
+}
+
 export function readWorkData() {
-  return runTransaction(Object.values(workStores), "readonly", async tx => {
-    const [locations, actions, completions] = await Promise.all([
-      requestResult<WorkLocation[]>(tx.objectStore(workStores.locations).getAll()),
-      requestResult<WorkAction[]>(tx.objectStore(workStores.actions).getAll()),
-      requestResult<WorkCompletion[]>(tx.objectStore(workStores.completions).getAll()),
-    ]);
-    return { locations, actions, completions };
+  return runTransaction(workStoreNames, "readonly", readWorkTransaction);
+}
+
+export function replaceWorkData(data: WorkData, expectedCurrent: WorkData): Promise<void> {
+  return runTransaction(workStoreNames, "readwrite", async tx => {
+    const current = await readWorkTransaction(tx);
+    if (JSON.stringify(current) !== JSON.stringify(expectedCurrent)) {
+      throw new Error("Данные изменились после выбора файла. Выберите копию заново.");
+    }
+
+    await Promise.all((Object.keys(workStores) as (keyof WorkData)[]).map(async key => {
+      const store = tx.objectStore(workStores[key]);
+      await requestResult(store.clear());
+      await Promise.all(data[key].map(record => requestResult(store.add(record))));
+    }));
   });
 }
 
@@ -118,7 +137,7 @@ export function archiveWorkAction(action: Pick<WorkAction, "id" | "updatedAt">):
 export function completeWorkAction(
   actionId: string, periodKey: string, resultNote?: string,
 ): Promise<WorkCompletion> {
-  return runTransaction(Object.values(workStores), "readwrite", async tx => {
+  return runTransaction(workStoreNames, "readwrite", async tx => {
     const action = await activeWorkAction(tx.objectStore(workStores.actions), actionId);
     const now = new Date();
     const today = calendarDate(now, action.timeZone);

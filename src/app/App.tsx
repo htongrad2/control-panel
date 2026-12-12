@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { panels, readPanel, readTheme, savePanel, saveTheme, type Panel, type Theme } from "../core/settings/preferences";
 import { SettingsScreen } from "../core/settings/SettingsScreen";
 import { PersonalPanel } from "../panels/personal/PersonalPanel";
+import { WorkBackupSettings } from "../panels/work/WorkBackupSettings";
 import { WorkPanel } from "../panels/work/WorkPanel";
 import { WorkRoadmap } from "../panels/work/WorkRoadmap";
 import { HtongradPanel } from "../panels/htongrad/HtongradPanel";
@@ -56,7 +57,7 @@ export function App() {
       {route === "work" && <WorkPanel />}
       {route === "work/roadmap" && <WorkRoadmap />}
       {route === "htongrad" && <HtongradPanel />}
-      {route === "settings" && <SettingsScreen theme={theme} onTheme={setTheme} />}
+      {route === "settings" && <SettingsScreen theme={theme} onTheme={setTheme}><WorkBackupSettings /></SettingsScreen>}
     </main>
     <nav className="bottom-nav" aria-label="Панели управления">
       {panels.map(panel => <a key={panel} href={"#/" + panel} aria-current={currentPanel === panel && route !== "settings" ? "page" : undefined} className={currentPanel === panel && route !== "settings" ? "nav-item active" : "nav-item"}><Icon name={panel} /><span>{labels[panel]}</span></a>)}

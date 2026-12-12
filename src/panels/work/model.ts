@@ -52,6 +52,8 @@ export type WorkCompletion = {
     & { locationTitle: string | null };
 };
 
+export type WorkData = { locations: WorkLocation[]; actions: WorkAction[]; completions: WorkCompletion[] };
+
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);

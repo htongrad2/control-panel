@@ -38,15 +38,16 @@ try {
     return page;
   }
   let page = watch(await context.newPage());
-  const count = expected => page.getByText(`Тестовых записей: ${expected}`, { exact: true }).waitFor();
-  const addRecord = () => page.getByRole("button", { name: "Создать тестовую запись" }).click();
+  const diagnostics = () => page.getByRole("region", { name: "Диагностика хранилища" });
+  const count = expected => diagnostics().getByText(`Тестовых записей: ${expected}`, { exact: true }).waitFor();
+  const addRecord = () => diagnostics().getByRole("button", { name: "Создать тестовую запись" }).click();
   async function exportRecords() {
     const downloaded = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Скачать копию JSON" }).click();
+    await diagnostics().getByRole("button", { name: "Скачать копию JSON" }).click();
     return JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
   }
   function importFile(contents) {
-    return page.locator('input[type="file"]').setInputFiles({
+    return diagnostics().locator('input[type="file"]').setInputFiles({
       name: "synthetic.json", mimeType: "application/json", buffer: Buffer.from(contents),
     });
   }
@@ -70,14 +71,14 @@ try {
   for (const invalid of ["{", JSON.stringify({ ...backup, version: 99 }),
     JSON.stringify({ ...backup, records: [backup.records[0], backup.records[0]] })]) {
     await importFile(invalid);
-    await page.getByRole("alert").waitFor();
+    await diagnostics().getByRole("alert").waitFor();
     assert.deepEqual(await exportRecords(), current);
   }
   await importFile(JSON.stringify(backup));
-  await page.getByRole("button", { name: "Отмена" }).click();
+  await diagnostics().getByRole("button", { name: "Отмена" }).click();
   assert.deepEqual(await exportRecords(), current);
   await importFile(JSON.stringify(backup));
-  await page.getByRole("button", { name: "Восстановить из копии" }).click();
+  await diagnostics().getByRole("button", { name: "Восстановить из копии" }).click();
   await count(1);
   assert.deepEqual(await exportRecords(), backup);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));

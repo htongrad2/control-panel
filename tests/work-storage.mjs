@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -137,6 +137,71 @@ try {
   assert.ok(history.premature && history.stale && history.discontinued && history.future);
   assert.deepEqual(history.after, history.previous);
   assert.deepEqual(history.locations, saved.data.locations);
+  const backupPanel = page.getByRole("region", { name: "Резервная копия Работы" });
+  const restore = backupPanel.getByRole("button", { name: "Восстановить записи Работы" });
+  const snapshot = () => page.evaluate(async () => (await import("/src/panels/work/storage.ts")).readWorkData());
+  const jsonData = records => JSON.parse(JSON.stringify(records));
+  const selectBackup = contents => backupPanel.locator('input[type="file"]').setInputFiles({
+    name: "work-copy.json", mimeType: "application/json", buffer: Buffer.from(contents),
+  });
+  async function downloadCopy(button, filename) {
+    const downloaded = page.waitForEvent("download");
+    await backupPanel.getByRole("button", { name: button }).click();
+    const file = await downloaded;
+    assert.equal(file.suggestedFilename(), filename);
+    return JSON.parse(await readFile(await file.path(), "utf8"));
+  }
+
+  const originalWork = await snapshot();
+  const workBackup = await downloadCopy("Скачать копию Работы", "control-panel-work-2026-03-09.json");
+  assert.deepEqual(workBackup.data, jsonData(originalWork));
+  const invalidBackups = [
+    "{",
+    JSON.stringify({ ...workBackup, version: 99 }),
+    JSON.stringify({ format: "control-panel-test-backup", version: 1, records: [legacyRecord] }),
+    JSON.stringify({ ...workBackup, data: { ...workBackup.data, locations: [] } }),
+    JSON.stringify({ ...workBackup, data: { ...workBackup.data, actions: [] } }),
+    JSON.stringify({ ...workBackup, data: {
+      ...workBackup.data, completions: [...workBackup.data.completions, workBackup.data.completions[0]],
+    } }),
+  ];
+  for (const invalid of invalidBackups) {
+    await selectBackup(invalid);
+    await backupPanel.getByRole("alert").waitFor();
+    assert.equal(await restore.count(), 0);
+    assert.deepEqual(await snapshot(), originalWork);
+  }
+
+  const addExtraLocation = () => page.evaluate(async () => {
+    const { createWorkLocation } = await import("/src/panels/work/storage.ts");
+    return createWorkLocation({ title: "Точка после экспорта", format: "island" });
+  });
+  await selectBackup(JSON.stringify(workBackup));
+  await restore.waitFor();
+  assert.ok(await restore.isDisabled());
+  await backupPanel.getByRole("button", { name: "Отмена" }).click();
+  assert.deepEqual(await snapshot(), originalWork);
+
+  await selectBackup(JSON.stringify(workBackup));
+  await downloadCopy("Скачать текущую копию", "control-panel-work-2026-03-09-before-restore.json");
+  await addExtraLocation();
+  const changedWork = await snapshot();
+  await restore.click();
+  await backupPanel.getByText("Данные изменились после выбора файла. Выберите копию заново.").waitFor();
+  assert.deepEqual(await snapshot(), changedWork);
+
+  await selectBackup(JSON.stringify(workBackup));
+  await backupPanel.getByText(/Архивных действий: 2/).waitFor();
+  assert.ok(await restore.isDisabled());
+  const beforeRestore = await downloadCopy("Скачать текущую копию", "control-panel-work-2026-03-09-before-restore.json");
+  assert.deepEqual(beforeRestore.data, jsonData(changedWork));
+  await restore.click();
+  await backupPanel.getByText("Записи Работы восстановлены.").waitFor();
+  await page.reload();
+  await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
+  assert.deepEqual(jsonData(await snapshot()), workBackup.data);
+  console.log("PASS: work backup, invalid files, concurrent changes and restoration of archived data");
+
   console.log("PASS: work storage v1 migration, browser restart, unique completions, local periods and history across edits");
 } finally {
   await context?.close();
