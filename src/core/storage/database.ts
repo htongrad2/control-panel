@@ -1,5 +1,3 @@
-export type TestRecord = { id: string; createdAt: string };
-
 const databaseName = "control-panel";
 const schemaVersion = 2;
 const recordsStore = "testRecords";
@@ -16,6 +14,7 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onupgradeneeded = ({ oldVersion }) => {
       // Apply migrations in order, within the upgrade transaction.
       const database = request.result;
+      // Keep the original store for compatibility with existing databases.
       if (oldVersion < 1) database.createObjectStore(recordsStore, { keyPath: "id" });
       if (oldVersion < 2) {
         database.createObjectStore(workStores.locations, { keyPath: "id" });
@@ -73,21 +72,4 @@ export async function runTransaction<T>(
   } finally {
     database.close();
   }
-}
-
-export function readTestRecords(): Promise<TestRecord[]> {
-  return runTransaction(recordsStore, "readonly", tx => requestResult(tx.objectStore(recordsStore).getAll()));
-}
-
-export function addTestRecord() {
-  const record: TestRecord = { id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-  return runTransaction(recordsStore, "readwrite", tx => requestResult(tx.objectStore(recordsStore).add(record)));
-}
-
-export function replaceTestRecords(records: readonly TestRecord[]) {
-  return runTransaction(recordsStore, "readwrite", async tx => {
-    const store = tx.objectStore(recordsStore);
-    await requestResult(store.clear());
-    await Promise.all(records.map(record => requestResult(store.add(record))));
-  });
 }

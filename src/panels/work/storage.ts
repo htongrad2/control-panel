@@ -1,7 +1,7 @@
 import { calendarDate, defaultTimeZone } from "../../core/calendar";
 import { requestResult, runTransaction, workStores } from "../../core/storage/database";
 import {
-  changesWorkSchedule, isCalendarDate, replacementStartDate, workDirections, workPeriodKey,
+  activeWorkPeriodKey, changesWorkSchedule, isCalendarDate, replacementStartDate, workDirections,
   type NewWorkAction, type WorkAction, type WorkCompletion, type WorkData, type WorkLocation,
 } from "./model";
 
@@ -134,16 +134,20 @@ export function archiveWorkAction(action: Pick<WorkAction, "id" | "updatedAt">):
   });
 }
 
+async function actionForCompletion(tx: IDBTransaction, actionId: string, periodKey: string, now: Date) {
+  const action = await activeWorkAction(tx.objectStore(workStores.actions), actionId);
+  if (activeWorkPeriodKey(action, calendarDate(now, action.timeZone)) !== periodKey) {
+    throw new Error("Выберите действующий период.");
+  }
+  return action;
+}
+
 export function completeWorkAction(
   actionId: string, periodKey: string, resultNote?: string,
 ): Promise<WorkCompletion> {
   return runTransaction(workStoreNames, "readwrite", async tx => {
-    const action = await activeWorkAction(tx.objectStore(workStores.actions), actionId);
     const now = new Date();
-    const today = calendarDate(now, action.timeZone);
-    if (action.startDate > today || periodKey !== workPeriodKey(action.recurrence, today)) {
-      throw new Error("Выберите действующий период.");
-    }
+    const action = await actionForCompletion(tx, actionId, periodKey, now);
     const location = action.scope === "location" ? await requestResult<WorkLocation | undefined>(
       tx.objectStore(workStores.locations).get(action.locationId),
     ) : undefined;
@@ -157,5 +161,19 @@ export function completeWorkAction(
     };
     await requestResult(tx.objectStore(workStores.completions).add(completion));
     return completion;
+  });
+}
+
+export function cancelWorkCompletion(mark: WorkCompletion): Promise<void> {
+  const { actionId, periodKey } = mark;
+  return runTransaction([workStores.actions, workStores.completions], "readwrite", async tx => {
+    await actionForCompletion(tx, actionId, periodKey, new Date());
+    const store = tx.objectStore(workStores.completions);
+    const key = [actionId, periodKey];
+    const current = await requestResult<WorkCompletion | undefined>(store.get(key));
+    if (!current || current.completedAt !== mark.completedAt || current.resultNote !== mark.resultNote) {
+      throw new Error("Отметка уже изменилась. Проверьте текущий статус действия.");
+    }
+    await requestResult(store.delete(key));
   });
 }

@@ -1,5 +1,5 @@
 import { calendarDate, mondayOf } from "../../core/calendar";
-import { nextWorkPeriodStart, workPeriodKey, type WorkAction, type WorkCompletion, type WorkData } from "./model";
+import { activeWorkPeriodKey, nextWorkPeriodStart, workPeriodKey, type WorkAction, type WorkCompletion, type WorkData } from "./model";
 
 export const currentWorkViews = { daily: "Сегодня", weekly: "Неделя", monthly: "Месяц" } as const;
 export type CurrentWorkView = keyof typeof currentWorkViews;
@@ -13,6 +13,7 @@ export type CurrentWorkRow = {
   action: WorkAction;
   date: string;
   periodKey: string;
+  canChange: boolean;
   completion?: WorkCompletion;
 };
 
@@ -46,6 +47,7 @@ export function currentWorkRows(data: WorkData, view: CurrentWorkView, filters: 
     const end = nextWorkPeriodStart(view, today);
     if (action.startDate >= end) continue;
 
+    const activeKey = activeWorkPeriodKey(action, today);
     if (action.recurrence === "once") {
       const date = action.dueDate;
       if (date >= end) continue;
@@ -54,11 +56,11 @@ export function currentWorkRows(data: WorkData, view: CurrentWorkView, filters: 
         const completedDate = calendarDate(new Date(completion.completedAt), action.timeZone);
         const first = viewStart(view, today);
         if (date >= first || (completedDate >= first && completedDate < end)) {
-          groups.completed.push({ action, date, periodKey: "once", completion });
+          groups.completed.push({ action, date, periodKey: "once", canChange: activeKey === "once", completion });
         }
       } else {
         const group = date < today ? "overdue" : date > today ? "planned" : "current";
-        groups[group].push({ action, date, periodKey: "once" });
+        groups[group].push({ action, date, periodKey: "once", canChange: activeKey === "once" });
       }
       continue;
     }
@@ -69,7 +71,7 @@ export function currentWorkRows(data: WorkData, view: CurrentWorkView, filters: 
     const periodKey = workPeriodKey(action.recurrence, date);
     const completion = completions.get(lookup(action.id, periodKey));
     const group = completion ? "completed" : date > today ? "planned" : "current";
-    groups[group].push({ action, date, periodKey, completion });
+    groups[group].push({ action, date, periodKey, canChange: activeKey === periodKey, completion });
   }
 
   for (const rows of Object.values(groups)) {

@@ -71,6 +71,10 @@ export function workPeriodKey(recurrence: WorkAction["recurrence"], calendarDate
   }
 }
 
+export function activeWorkPeriodKey(action: WorkAction, today: string): string | null {
+  return action.archivedAt || action.startDate > today ? null : workPeriodKey(action.recurrence, today);
+}
+
 export function changesWorkSchedule(current: WorkAction, next: Pick<NewWorkAction, "locationId" | "recurrence">) {
   return current.locationId !== next.locationId || current.recurrence !== next.recurrence;
 }

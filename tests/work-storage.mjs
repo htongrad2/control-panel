@@ -32,12 +32,12 @@ try {
   }));
 
   await page.goto(url + "#/settings");
-  await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Резервная копия Работы" }).waitFor();
   await page.clock.setFixedTime(new Date(start));
   const saved = await page.evaluate(async () => {
     const { readWorkData, createWorkLocation, createWorkAction, completeWorkAction } =
       await import("/src/panels/work/storage.ts");
-    const { readTestRecords } = await import("/src/core/storage/database.ts");
+    const { requestResult, runTransaction } = await import("/src/core/storage/database.ts");
     const before = await readWorkData();
     const locations = await Promise.all([
       createWorkLocation({ title: "Тестовая пекарня", format: "bakery" }),
@@ -67,7 +67,8 @@ try {
       completeWorkAction(future.id, week),
     ]);
     return {
-      before, data: await readWorkData(), legacy: await readTestRecords(),
+      before, data: await readWorkData(),
+      legacy: await runTransaction("testRecords", "readonly", tx => requestResult(tx.objectStore("testRecords").getAll())),
       attempts: attempts.map(result => result.status === "rejected" ? result.reason.name : result.status),
       failures: failures.map(result => result.status),
       firstId: first.id, onceId: once.id,
@@ -91,7 +92,7 @@ try {
   context = await chromium.launchPersistentContext(profile, { ...launchOptions, timezoneId: "Asia/Tokyo" });
   page = context.pages()[0];
   await page.goto(url + "#/settings");
-  await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Резервная копия Работы" }).waitFor();
   const reloaded = await page.evaluate(async () => (await import("/src/panels/work/storage.ts")).readWorkData());
   assert.deepEqual(reloaded, saved.data);
 
@@ -198,7 +199,7 @@ try {
   await restore.click();
   await backupPanel.getByText("Записи Работы восстановлены.").waitFor();
   await page.reload();
-  await page.getByText("Тестовых записей: 1", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Резервная копия Работы" }).waitFor();
   assert.deepEqual(jsonData(await snapshot()), workBackup.data);
   console.log("PASS: work backup, invalid files, concurrent changes and restoration of archived data");
 
@@ -261,6 +262,32 @@ try {
   await absent("Еженедельное дело");
   await page.getByLabel("Точка", { exact: true }).selectOption("");
 
+  const card = (section, title) => task(section, title).locator("xpath=ancestor::details");
+  await task("Запланировано", "Начало завтра").click();
+  assert.equal(await card("Запланировано", "Начало завтра").getByRole("button").count(), 0);
+
+  await task("К выполнению", "Ежедневное дело").click();
+  const dailyCard = card("К выполнению", "Ежедневное дело");
+  await dailyCard.getByLabel("Результат (необязательно)").fill("Готово по чек-листу");
+  await dailyCard.getByRole("button", { name: "Отметить выполнение" }).click();
+  await page.getByText("Выполнение отмечено.").waitFor();
+  await task("Завершено", "Ежедневное дело").waitFor();
+  await page.reload();
+  await task("Завершено", "Ежедневное дело").click();
+  const finishedCard = card("Завершено", "Ежедневное дело");
+  await finishedCard.getByText("Готово по чек-листу").waitFor();
+  await finishedCard.getByRole("button", { name: "Отменить выполнение" }).click();
+  await page.getByText("Отметка отменена.").waitFor();
+  await page.reload();
+  await task("К выполнению", "Ежедневное дело").waitFor();
+
+  await task("Просрочено", "Срок прошёл").click();
+  await card("Просрочено", "Срок прошёл").getByRole("button", { name: "Отметить выполнение" }).click();
+  await task("Завершено", "Срок прошёл").waitFor();
+  await task("Завершено", "Срок прошёл").click();
+  await card("Завершено", "Срок прошёл").getByRole("button", { name: "Отменить выполнение" }).click();
+  await task("Просрочено", "Срок прошёл").waitFor();
+
   await selectPeriod("Месяц");
   await task("Завершено", "Ежемесячное дело").click();
   await page.getByText("Март закрыт").waitFor();
@@ -268,12 +295,20 @@ try {
   await page.clock.setFixedTime(new Date("2026-03-31T21:15:00Z")); // April 1 in Moscow.
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await task("К выполнению", "Ежемесячное дело").waitFor();
+  const staleMarkRemained = await page.evaluate(async () => {
+    const { cancelWorkCompletion, readWorkData } = await import("/src/panels/work/storage.ts");
+    const previousMark = (await readWorkData()).completions.find(item => item.periodKey === "month:2026-03");
+    const rejected = await cancelWorkCompletion(previousMark).then(() => false, () => true);
+    return rejected && (await readWorkData()).completions.some(mark =>
+      mark.actionId === previousMark.actionId && mark.periodKey === previousMark.periodKey);
+  });
+  assert.ok(staleMarkRemained);
   await task("Просрочено", "Срок в марте").waitFor();
   await task("Запланировано", "Срок в апреле").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   await page.getByRole("link", { name: "Назад" }).click();
   await page.getByRole("heading", { level: 1, name: "Работа" }).waitFor();
-  console.log("PASS: current work navigation, dates and period rollovers, filters and statuses at 320px");
+  console.log("PASS: current work navigation, dates and period rollovers, filters, completion and cancellation at 320px");
 
   console.log("PASS: work storage v1 migration, browser restart, unique completions, local periods and history across edits");
 } finally {

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { LocalDataSettings } from "../storage/LocalDataSettings";
 import { OfflineStatus } from "../pwa/OfflineStatus";
 import { themes, type Theme } from "./preferences";
 
@@ -16,7 +15,6 @@ export function SettingsScreen({ theme, onTheme, children }: SettingsScreenProps
       </fieldset>
     </section>
     {children}
-    <LocalDataSettings />
     <section className="panel-card"><h2>О приложении</h2><p>Версия 0.2.1</p><OfflineStatus /></section>
   </div>;
 }

@@ -38,49 +38,55 @@ try {
     return page;
   }
   let page = watch(await context.newPage());
-  const diagnostics = () => page.getByRole("region", { name: "Диагностика хранилища" });
-  const count = expected => diagnostics().getByText(`Тестовых записей: ${expected}`, { exact: true }).waitFor();
-  const addRecord = () => diagnostics().getByRole("button", { name: "Создать тестовую запись" }).click();
-  async function exportRecords() {
+  const workBackup = () => page.getByRole("region", { name: "Резервная копия Работы" });
+
+  async function addPoint(name) {
+    await page.goto(app + "#/work/roadmap");
+    await page.getByRole("button", { name: "Новая точка" }).click();
+    await page.getByLabel("Название точки").fill(name);
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await page.getByText("Точка сохранена.").waitFor();
+    await page.goto(app + "#/settings");
+  }
+
+  async function exportRecords(button = "Скачать копию Работы") {
     const downloaded = page.waitForEvent("download");
-    await diagnostics().getByRole("button", { name: "Скачать копию JSON" }).click();
+    await workBackup().getByRole("button", { name: button }).click();
     return JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
   }
+
   function importFile(contents) {
-    return diagnostics().locator('input[type="file"]').setInputFiles({
+    return workBackup().locator('input[type="file"]').setInputFiles({
       name: "synthetic.json", mimeType: "application/json", buffer: Buffer.from(contents),
     });
   }
 
   await page.goto(app + "#/settings");
-  await count(0);
-  await addRecord();
-  await count(1);
+  await addPoint("Точка для офлайн-проверки");
   const backup = await exportRecords();
-  assert.equal(backup.records.length, 1);
+  assert.equal(backup.data.locations.length, 1);
+  assert.equal(await page.getByText("Диагностика хранилища").count(), 0);
   await page.getByText("Приложение готово к работе без сети.").waitFor();
   await page.close();
 
   await context.setOffline(true);
   page = watch(await context.newPage());
   await page.goto(app + "#/settings");
-  await count(1);
-  await addRecord();
-  await count(2);
+  assert.deepEqual((await exportRecords()).data, backup.data);
+  await addPoint("Дополнительная точка");
   const current = await exportRecords();
-  for (const invalid of ["{", JSON.stringify({ ...backup, version: 99 }),
-    JSON.stringify({ ...backup, records: [backup.records[0], backup.records[0]] })]) {
-    await importFile(invalid);
-    await diagnostics().getByRole("alert").waitFor();
-    assert.deepEqual(await exportRecords(), current);
-  }
+  assert.equal(current.data.locations.length, 2);
+  await importFile("{");
+  await workBackup().getByRole("alert").waitFor();
+  assert.deepEqual((await exportRecords()).data, current.data);
   await importFile(JSON.stringify(backup));
-  await diagnostics().getByRole("button", { name: "Отмена" }).click();
-  assert.deepEqual(await exportRecords(), current);
+  await workBackup().getByRole("button", { name: "Отмена" }).click();
+  assert.deepEqual((await exportRecords()).data, current.data);
   await importFile(JSON.stringify(backup));
-  await diagnostics().getByRole("button", { name: "Восстановить из копии" }).click();
-  await count(1);
-  assert.deepEqual(await exportRecords(), backup);
+  assert.deepEqual((await exportRecords("Скачать текущую копию")).data, current.data);
+  await workBackup().getByRole("button", { name: "Восстановить записи Работы" }).click();
+  await page.getByText("Записи Работы восстановлены.").waitFor();
+  assert.deepEqual((await exportRecords()).data, backup.data);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 
   // Serve a second shell revision on the same origin and let the browser activate it.
@@ -104,8 +110,7 @@ try {
   page = watch(await context.newPage());
   await page.goto(app + "#/settings");
   assert.equal(await page.locator("html").getAttribute("data-revision"), "2");
-  await count(1);
-  assert.deepEqual(await exportRecords(), backup);
+  assert.deepEqual((await exportRecords()).data, backup.data);
   assert.deepEqual(errors, []);
   console.log("PASS: local database, backup validation and restoration, offline restart, app update on a subpath");
 } finally {
